@@ -354,6 +354,94 @@ describe('browser interactions', function (): void {
         'slide-over' => ['slide-over'],
     ])->with(['PageDown', 'ArrowDown', 'Space']);
 
+    it('does not clip a select dropdown inside a short sticky modal', function (): void {
+        $this->actingAs(User::factory()->create());
+
+        $button = '[data-testid="sticky-select-field"] .fi-select-input-btn';
+        $dropdown = '[data-testid="sticky-select-field"] .fi-dropdown-panel';
+        $modal = '[data-testid="sticky-select-modal"]';
+
+        $isDropdownFullyVisibleScript = <<<JS
+            (() => {
+                const dropdown = document.querySelector('{$dropdown}')
+                const rect = dropdown.getBoundingClientRect()
+
+                return rect.height > 200 && [rect.top + 5, rect.bottom - 5].every((y) =>
+                    dropdown.contains(document.elementFromPoint(rect.left + rect.width / 2, y)),
+                )
+            })()
+            JS;
+
+        $browser = visit('/modal-browser-test');
+
+        $browser
+            ->click('[data-testid="sticky-select-trigger"]')
+            ->assertVisible($modal)
+            ->click($button)
+            ->assertVisible($dropdown)
+            ->assertScript($isDropdownFullyVisibleScript, true)
+            ->assertPresent("{$dropdown} input:focus")
+            ->assertNoSmoke()
+            ->assertNoAccessibilityIssues()
+            ->keys("{$dropdown} input", 'Escape')
+            ->assertMissing($dropdown)
+            ->assertVisible($modal)
+            ->assertPresent("{$button}:focus")
+            ->click($button)
+            ->fill("{$dropdown} input", 'Option 30')
+            ->click("{$dropdown} [data-value=\"30\"]")
+            ->assertMissing($dropdown)
+            ->assertVisible($modal)
+            ->assertSeeIn('[data-testid="sticky-select-field"] .fi-select-input-value-label', 'Option 30');
+
+        $browser->inDarkMode()
+            ->click('[data-testid="sticky-select-trigger"]')
+            ->assertVisible($modal)
+            ->click($button)
+            ->assertVisible($dropdown)
+            ->assertNoAccessibilityIssues();
+    });
+
+    it('keeps a select dropdown attached to its field while scrolling a long sticky modal', function (): void {
+        $this->actingAs(User::factory()->create());
+
+        $button = '[data-testid="long-sticky-select-field"] .fi-select-input-btn';
+        $dropdown = '[data-testid="long-sticky-select-field"] .fi-dropdown-panel';
+        $modal = '[data-testid="long-sticky-select-modal"]';
+
+        $gapScript = "Math.round(document.querySelector('{$dropdown}').getBoundingClientRect().top - document.querySelector('{$button}').getBoundingClientRect().bottom)";
+
+        $scrollBehindHeaderScript = <<<JS
+            (() => {
+                const modal = document.querySelector('{$modal}')
+                const button = document.querySelector('{$button}')
+                const header = modal.querySelector('.fi-modal-header')
+
+                modal.scrollTop += Math.ceil(button.getBoundingClientRect().bottom - header.getBoundingClientRect().bottom) + 2
+
+                return button.getBoundingClientRect().bottom > modal.getBoundingClientRect().top
+            })()
+            JS;
+
+        visit('/modal-browser-test')
+            ->click('[data-testid="long-sticky-select-trigger"]')
+            ->assertVisible($modal)
+            ->click($button)
+            ->assertVisible($dropdown)
+            ->assertScript($gapScript, 4)
+            ->assertScript("(document.querySelector('{$modal}').scrollTop = 40)", 40)
+            ->assertScript($gapScript, 4)
+            ->assertScript("document.querySelector('{$dropdown}').style.opacity", '1')
+            ->assertScript($scrollBehindHeaderScript, true)
+            ->assertScript("document.querySelector('{$dropdown}').style.opacity", '0')
+            ->assertScript("(document.querySelector('{$modal}').scrollTop = 600)", 600)
+            ->assertScript("document.querySelector('{$dropdown}').style.opacity", '0')
+            ->assertScript("(document.querySelector('{$modal}').scrollTop = 0)", 0)
+            ->assertScript("document.querySelector('{$dropdown}').style.opacity", '1')
+            ->assertPresent("{$dropdown} input:focus")
+            ->assertNoSmoke();
+    });
+
     it('does not restore focus to the trigger after closing a standalone modal using `:restores-focus="false"`', function (): void {
         $this->actingAs(User::factory()->create());
 

@@ -1,4 +1,4 @@
-import { computePosition, flip, shift, offset } from '@floating-ui/dom'
+import { computePosition, flip, hide, shift, offset } from '@floating-ui/dom'
 import Sortable from 'sortablejs'
 import normalizeSearchString from './normalize-search-string.js'
 
@@ -1430,15 +1430,22 @@ export class Select {
         this.dropdown.style.display = 'block'
         this.dropdown.style.opacity = '0'
 
-        // Check if the select is inside a container that opts in to fixed positioning
-        const useFixedPositioning =
-            this.selectButton.closest('.fi-fixed-positioning-context') !==
-                null &&
-            this.selectButton.closest('.fi-absolute-positioning-context') ===
-                null
-        this.dropdown.style.position = useFixedPositioning
+        this.dropdown.style.position = this.shouldUseFixedPositioning()
             ? 'fixed'
             : 'absolute'
+
+        if (this.shouldUseTopLayer()) {
+            // Reset the browser's default popover styles that conflict with Floating UI and the dropdown's design
+            Object.assign(this.dropdown.style, {
+                right: 'auto',
+                bottom: 'auto',
+                margin: '0',
+                color: 'inherit',
+            })
+            this.dropdown.setAttribute('popover', 'manual')
+            this.dropdown.showPopover()
+        }
+
         // Set width immediately to match the select button
         this.dropdown.style.width = dropdownWidth
         this.selectButton.setAttribute('aria-expanded', 'true')
@@ -1534,6 +1541,32 @@ export class Select {
         }
     }
 
+    // The window of a sticky modal is a scroll container, which would clip the dropdown.
+    // Rendering it in the browser's top layer keeps it visible outside of the window.
+    shouldUseTopLayer() {
+        return (
+            typeof this.dropdown.showPopover === 'function' &&
+            (this.selectButton
+                .closest('.fi-modal')
+                ?.matches(
+                    '.fi-modal-has-sticky-header, .fi-modal-has-sticky-footer',
+                ) ??
+                false)
+        )
+    }
+
+    // Check if the select is inside a container that opts in to fixed positioning
+    shouldUseFixedPositioning() {
+        return (
+            this.shouldUseTopLayer() ||
+            (this.selectButton.closest('.fi-fixed-positioning-context') !==
+                null &&
+                this.selectButton.closest(
+                    '.fi-absolute-positioning-context',
+                ) === null)
+        )
+    }
+
     positionDropdown() {
         if (this.isDestroyed || !this.isOpen) return
         const openId = this.openId
@@ -1548,29 +1581,52 @@ export class Select {
             middleware.push(flip()) // Flip to top if not enough space at bottom
         }
 
-        // Check if the select is inside a container that opts in to fixed positioning
-        const useFixedPositioning =
-            this.selectButton.closest('.fi-fixed-positioning-context') !==
-                null &&
-            this.selectButton.closest('.fi-absolute-positioning-context') ===
-                null
+        const useTopLayer = this.shouldUseTopLayer()
+
+        if (useTopLayer) {
+            const modal = this.selectButton.closest('.fi-modal')
+
+            // Detect when the button is scrolled out of view, including behind the sticky header or footer
+            middleware.push(
+                hide({
+                    padding: {
+                        top:
+                            modal.querySelector(
+                                '.fi-modal-has-sticky-header > .fi-modal-window-ctn > .fi-modal-window > .fi-modal-header',
+                            )?.offsetHeight ?? 0,
+                        bottom:
+                            modal.querySelector(
+                                '.fi-modal-has-sticky-footer > .fi-modal-window-ctn > .fi-modal-window > .fi-modal-footer',
+                            )?.offsetHeight ?? 0,
+                    },
+                }),
+            )
+        }
 
         computePosition(this.selectButton, this.dropdown, {
             placement: placement,
             middleware: middleware,
-            strategy: useFixedPositioning ? 'fixed' : 'absolute',
-        }).then(({ x, y }) => {
+            strategy: this.shouldUseFixedPositioning() ? 'fixed' : 'absolute',
+        }).then(({ x, y, middlewareData }) => {
             if (this.isDestroyed || !this.isOpen || openId !== this.openId)
                 return
             Object.assign(this.dropdown.style, {
                 left: `${x}px`,
                 top: `${y}px`,
             })
+
+            if (useTopLayer) {
+                // Use opacity instead of visibility, so the search input keeps its focus
+                const isHidden = middlewareData.hide.referenceHidden
+                this.dropdown.style.opacity = isHidden ? '0' : '1'
+                this.dropdown.style.pointerEvents = isHidden ? 'none' : ''
+            }
         })
     }
 
     closeDropdown() {
         this.dropdown.style.display = 'none'
+        this.dropdown.removeAttribute('popover')
         this.selectButton.setAttribute('aria-expanded', 'false')
         this.searchInput?.setAttribute('aria-expanded', 'false')
         this.isOpen = false

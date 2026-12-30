@@ -4,6 +4,7 @@ namespace Filament\Tests\Fixtures\Pages;
 
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
@@ -160,6 +161,36 @@ class ModalBrowserTest extends Page
                         ->extraAttributes(['data-testid' => 'scroll-nested-trigger'])
                         ->extraModalWindowAttributes(['data-testid' => 'scroll-nested-modal']),
                 ]),
+            Action::make('stickySelect')
+                ->label('Sticky select')
+                ->stickyModalHeader()
+                ->stickyModalFooter()
+                ->schema([
+                    Select::make('stickySelect')
+                        ->options(array_combine(range(1, 30), array_map(static fn (int $index): string => "Option {$index}", range(1, 30))))
+                        ->searchable()
+                        ->extraFieldWrapperAttributes(['data-testid' => 'sticky-select-field']),
+                ])
+                ->action(static fn () => null)
+                ->extraAttributes(['data-testid' => 'sticky-select-trigger'])
+                ->extraModalWindowAttributes(['data-testid' => 'sticky-select-modal']),
+            Action::make('longStickySelect')
+                ->label('Long sticky select')
+                ->stickyModalHeader()
+                ->stickyModalFooter()
+                ->schema([
+                    Select::make('longStickySelect')
+                        ->options(array_combine(range(1, 30), array_map(static fn (int $index): string => "Option {$index}", range(1, 30))))
+                        ->searchable()
+                        ->extraFieldWrapperAttributes(['data-testid' => 'long-sticky-select-field']),
+                    ...array_map(
+                        static fn (int $index): TextInput => TextInput::make("longStickySelectField{$index}"),
+                        range(1, 25),
+                    ),
+                ])
+                ->action(static fn () => null)
+                ->extraAttributes(['data-testid' => 'long-sticky-select-trigger'])
+                ->extraModalWindowAttributes(['data-testid' => 'long-sticky-select-modal']),
             Action::make('clickThrough')
                 ->label('Click through')
                 ->modalClickThrough()
